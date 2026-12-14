@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>agent-cost-radar — AI Agent Token, Context &amp; Pricing Simulator</title>
+  <style>
+    :root {
+      --bg: #080b10;
+      --panel: #101520;
+      --border: #1e2738;
+      --text: #eef2f8;
+      --muted: #8b97ad;
+      --accent: #38bdf8;
+      --gold: #fbbf24;
+      --ok: #34d399;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 64px; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    h1 { margin: 0; font-size: 1.55rem; }
+    .sub { color: var(--muted); font-size: 0.92rem; margin-top: 4px; }
+    .star-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.16), rgba(245, 158, 11, 0.08));
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      color: #fde68a;
+      font-size: 0.86rem;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .layout { display: grid; grid-template-columns: 340px 1fr; gap: 20px; align-items: start; }
+    @media (max-width: 880px) { .layout { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .control { margin-bottom: 14px; }
+    .control label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.84rem;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .control label span { color: var(--text); font-weight: 600; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .kpi {
+      background: #0c1018;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .kpi .k-label { font-size: 0.76rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi .k-val { font-size: 1.35rem; font-weight: 700; margin-top: 4px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 600; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .bar-wrap { width: 120px; height: 8px; background: #1a2232; border-radius: 999px; overflow: hidden; display: inline-block; vertical-align: middle; }
+    .bar { height: 100%; background: linear-gradient(90deg, var(--accent), var(--ok)); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>agent-cost-radar</h1>
+        <div class="sub">Simulate multi-turn AI agent token burn, prompt caching, compaction &amp; subagent fan-out before running.</div>
+      </div>
+      <a class="star-cta" href="https://github.com/5UM-4N/agent-cost-radar" target="_blank" rel="noreferrer">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+        Star on GitHub
+      </a>
+    </header>
+
+    <div class="layout">
+      <aside class="panel">
+        <div class="control">
+          <label>Agent Turns <span id="vTurns">12</span></label>
+          <input id="turns" type="range" min="1" max="50" value="12" />
+        </div>
+        <div class="control">
+          <label>System + Tools (tok) <span id="vSys">3500</span></label>
+          <input id="sys" type="range" min="500" max="20000" step="500" value="3500" />
+        </div>
+        <div class="control">
+          <label>Tool Output / Turn (tok) <span id="vTool">1200</span></label>
+          <input id="tool" type="range" min="100" max="6000" step="100" value="1200" />
+        </div>
+        <div class="control">
+          <label>Model Output / Turn (tok) <span id="vOut">450</span></label>
+          <input id="out" type="range" min="50" max="3000" step="50" value="450" />
+        </div>
+        <div class="control">
+          <label>Prompt Cache Hit Rate <span id="vCache">70%</span></label>
+          <input id="cache" type="range" min="0" max="95" step="5" value="70" />
+        </div>
+        <div class="control">
+          <label>Compaction Threshold <span id="vCompact">Off</span></label>
+          <input id="compact" type="range" min="0" max="100000" step="5000" value="0" />
+        </div>
+        <div class="control">
+          <label>Subagent Fan-Out <span id="vSub">0</span></label>
+          <input id="sub" type="range" min="0" max="10" value="0" />
+        </div>
+        <div class="control">
+          <label>Batch Runs <span id="vRuns">100</span></label>
+          <input id="runs" type="range" min="1" max="1000" step="10" value="100" />
+        </div>
+      </aside>
+
+      <main class="panel">
+        <div class="kpis">
+          <div class="kpi"><div class="k-label">Total Tokens / Task</div><div class="k-val" id="kTokens">—</div></div>
+          <div class="kpi"><div class="k-label">Peak Context</div><div class="k-val" id="kPeak">—</div></div>
+          <div class="kpi"><div class="k-label">Cheapest / Task</div><div class="k-val" id="kCheap">—</div></div>
+          <div class="kpi"><div class="k-label">Batch Budget</div><div class="k-val" id="kBatch">—</div></div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Model</th>
+              <th>Provider</th>
+              <th class="num">Latency</th>
+              <th class="num">$/Task</th>
+              <th class="num">Batch $</th>
+              <th class="num">Relative</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const MODELS = [
+      { id: "gemini-2.5-flash", provider: "Google", in1m: 0.15, cache1m: 0.0375, out1m: 0.60, tps: 190 },
+      { id: "gpt-4o-mini", provider: "OpenAI", in1m: 0.15, cache1m: 0.075, out1m: 0.60, tps: 150 },
+      { id: "deepseek-chat", provider: "DeepSeek", in1m: 0.27, cache1m: 0.07, out1m: 1.10, tps: 65 },
+      { id: "deepseek-reasoner", provider: "DeepSeek", in1m: 0.55, cache1m: 0.14, out1m: 2.19, tps: 45 },
+      { id: "claude-3.5-haiku", provider: "Anthropic", in1m: 0.80, cache1m: 0.08, out1m: 4.00, tps: 130 },
+      { id: "gemini-2.5-pro", provider: "Google", in1m: 1.25, cache1m: 0.31, out1m: 10.00, tps: 85 },
+      { id: "gpt-4o", provider: "OpenAI", in1m: 2.50, cache1m: 1.25, out1m: 10.00, tps: 95 },
+      { id: "claude-sonnet-4", provider: "Anthropic", in1m: 3.00, cache1m: 0.30, out1m: 15.00, tps: 75 }
+    ];
+
+    function simLoop(turns, sys, tool, out, cacheRate, compactAt) {
+      let ctx = sys, uIn = 0, cIn = 0, oTok = 0, peak = ctx;
+      for (let i = 0; i < turns; i++) {
+        if (compactAt > 0 && ctx > compactAt) ctx = Math.max(sys, Math.floor(compactAt * 0.35));
+        const eff = i > 0 ? cacheRate : 0;
+        const cached = Math.floor(ctx * eff);
+        cIn += cached;
+        uIn += (ctx - cached);
+        oTok += out;
+        if (ctx > peak) peak = ctx;
+        ctx += tool + out;
+      }
+      return { uIn, cIn, oTok, peak };
+    }
+
+    function update() {
+      const turns = +document.getElementById("turns").value;
+      const sys = +document.getElementById("sys").value;
+      const tool = +document.getElementById("tool").value;
+      const out = +document.getElementById("out").value;
+      const cacheRate = +document.getElementById("cache").value / 100;
+      const compactAt = +document.getElementById("compact").value;
+      const subs = +document.getElementById("sub").value;
+      const runs = +document.getElementById("runs").value;
+
+      document.getElementById("vTurns").textContent = turns;
+      document.getElementById("vSys").textContent = sys.toLocaleString();
+      document.getElementById("vTool").textContent = tool.toLocaleString();
+      document.getElementById("vOut").textContent = out.toLocaleString();
+      document.getElementById("vCache").textContent = Math.round(cacheRate * 100) + "%";
+      document.getElementById("vCompact").textContent = compactAt ? (compactAt / 1000) + "k" : "Off";
+      document.getElementById("vSub").textContent = subs;
+      document.getElementById("vRuns").textContent = runs;
+
+      const main = simLoop(turns, sys, tool, out, cacheRate, compactAt);
+      let uIn = main.uIn, cIn = main.cIn, oTok = main.oTok, peak = main.peak;
+      if (subs > 0) {
+        const sub = simLoop(4, Math.max(1500, Math.floor(sys / 2)), tool, out, cacheRate, compactAt);
+        uIn += sub.uIn * subs;
+        cIn += sub.cIn * subs;
+        oTok += sub.oTok * subs;
+        peak = Math.max(peak, sub.peak);
+      }
+
+      const totalTok = uIn + cIn + oTok;
+      const rows = MODELS.map(m => {
+        const cost = (uIn * m.in1m + cIn * m.cache1m + oTok * m.out1m) / 1e6;
+        const lat = (oTok / m.tps) + ((turns + (subs > 0 ? 4 : 0)) * 0.35);
+        return { ...m, cost, lat };
+      }).sort((a, b) => a.cost - b.cost);
+
+      const maxCost = rows[rows.length - 1].cost || 1;
+      document.getElementById("kTokens").textContent = totalTok.toLocaleString();
+      document.getElementById("kPeak").textContent = peak.toLocaleString();
+      document.getElementById("kCheap").textContent = "$" + rows[0].cost.toFixed(4);
+      document.getElementById("kBatch").textContent = "$" + (rows[0].cost * runs).toFixed(2) + " – $" + (maxCost * runs).toFixed(2);
+
+      document.getElementById("rows").innerHTML = rows.map(r => `
+        <tr>
+          <td><strong>${r.id}</strong></td>
+          <td>${r.provider}</td>
+          <td class="num">${r.lat.toFixed(1)}s</td>
+          <td class="num">$${r.cost.toFixed(4)}</td>
+          <td class="num">$${(r.cost * runs).toFixed(2)}</td>
+          <td class="num"><span class="bar-wrap"><span class="bar" style="width:${Math.max(4, Math.round((r.cost / maxCost) * 100))}%"></span></span></td>
+        </tr>
+      `).join("");
+    }
+
+    document.querySelectorAll("input").forEach(el => el.addEventListener("input", update));
+    update();
+  </script>
+</body>
+</html>

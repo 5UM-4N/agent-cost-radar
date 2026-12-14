@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-cost-radar"
+version = "0.1.0"
+description = "Interactive AI Agent Token, Context & Pricing Simulator (Web App + zero-dependency Python CLI)."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+dependencies = []
+
+[project.scripts]
+agent-cost-radar = "agent_cost_radar.cli:main"
