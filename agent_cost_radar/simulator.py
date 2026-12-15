@@ -17,6 +17,8 @@ class SimulationConfig:
     compaction_threshold: int = 0
     subagents: int = 0
     subagent_turns: int = 4
+    retry_rate: float = 0.0
+    spike_factor: float = 1.0
 
 
 @dataclass
@@ -31,6 +33,7 @@ class SimulationResult:
     compactions: int
     latency_sec: float
     cost_usd: float
+    p95_cost_usd: float
 
 
 def _simulate_loop(
@@ -105,6 +108,11 @@ def simulate(model: ModelSpec, cfg: SimulationConfig) -> SimulationResult:
     total_turns = cfg.turns + (cfg.subagent_turns if cfg.subagents > 0 else 0)
     latency_sec = (out / model.tokens_per_sec) + (total_turns * 0.35)
 
+    # Retry & tool-spike tail modeling (p95): extra turns + occasional large tool dumps.
+    retry_mult = 1.0 + (cfg.retry_rate * 1.8)
+    spike_mult = 1.0 + max(0.0, cfg.spike_factor - 1.0) * 0.25
+    p95_cost = cost * retry_mult * spike_mult
+
     return SimulationResult(
         model=model.id,
         provider=model.provider,
@@ -116,4 +124,5 @@ def simulate(model: ModelSpec, cfg: SimulationConfig) -> SimulationResult:
         compactions=compactions,
         latency_sec=latency_sec,
         cost_usd=cost,
+        p95_cost_usd=p95_cost,
     )

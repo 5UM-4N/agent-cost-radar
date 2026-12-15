@@ -25,6 +25,10 @@ class TestSimulator(unittest.TestCase):
         self.assertGreater(fanout.total_tokens, base.total_tokens)
         self.assertGreater(fanout.cost_usd, base.cost_usd)
 
+    def test_retry_and_spike_increase_p95_tail_cost(self) -> None:
+        res = simulate(MODELS["claude-opus-4"], SimulationConfig(turns=10, retry_rate=0.2, spike_factor=2.0))
+        self.assertGreater(res.p95_cost_usd, res.cost_usd)
+
     def test_cli_json_compare_all(self) -> None:
         buf = StringIO()
         with patch("sys.stdout", buf):

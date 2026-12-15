@@ -132,6 +132,14 @@
           <input id="sub" type="range" min="0" max="10" value="0" />
         </div>
         <div class="control">
+          <label>Retry / Failure Rate <span id="vRetry">10%</span></label>
+          <input id="retry" type="range" min="0" max="40" step="5" value="10" />
+        </div>
+        <div class="control">
+          <label>Tool-Output Spike <span id="vSpike">1.5x</span></label>
+          <input id="spike" type="range" min="1" max="4" step="0.5" value="1.5" />
+        </div>
+        <div class="control">
           <label>Batch Runs <span id="vRuns">100</span></label>
           <input id="runs" type="range" min="1" max="1000" step="10" value="100" />
         </div>
@@ -151,6 +159,7 @@
               <th>Provider</th>
               <th class="num">Latency</th>
               <th class="num">$/Task</th>
+              <th class="num">p95 Tail $</th>
               <th class="num">Batch $</th>
               <th class="num">Relative</th>
             </tr>
@@ -163,14 +172,18 @@
 
   <script>
     const MODELS = [
+      { id: "gemini-2.5-flash-lite", provider: "Google", in1m: 0.075, cache1m: 0.01875, out1m: 0.30, tps: 240 },
       { id: "gemini-2.5-flash", provider: "Google", in1m: 0.15, cache1m: 0.0375, out1m: 0.60, tps: 190 },
       { id: "gpt-4o-mini", provider: "OpenAI", in1m: 0.15, cache1m: 0.075, out1m: 0.60, tps: 150 },
       { id: "deepseek-chat", provider: "DeepSeek", in1m: 0.27, cache1m: 0.07, out1m: 1.10, tps: 65 },
+      { id: "qwen-2.5-72b", provider: "Qwen", in1m: 0.35, cache1m: 0.09, out1m: 0.40, tps: 90 },
       { id: "deepseek-reasoner", provider: "DeepSeek", in1m: 0.55, cache1m: 0.14, out1m: 2.19, tps: 45 },
       { id: "claude-3.5-haiku", provider: "Anthropic", in1m: 0.80, cache1m: 0.08, out1m: 4.00, tps: 130 },
+      { id: "o3-mini", provider: "OpenAI", in1m: 1.10, cache1m: 0.55, out1m: 4.40, tps: 80 },
       { id: "gemini-2.5-pro", provider: "Google", in1m: 1.25, cache1m: 0.31, out1m: 10.00, tps: 85 },
       { id: "gpt-4o", provider: "OpenAI", in1m: 2.50, cache1m: 1.25, out1m: 10.00, tps: 95 },
-      { id: "claude-sonnet-4", provider: "Anthropic", in1m: 3.00, cache1m: 0.30, out1m: 15.00, tps: 75 }
+      { id: "claude-sonnet-4", provider: "Anthropic", in1m: 3.00, cache1m: 0.30, out1m: 15.00, tps: 75 },
+      { id: "claude-opus-4", provider: "Anthropic", in1m: 15.00, cache1m: 1.50, out1m: 75.00, tps: 50 }
     ];
 
     function simLoop(turns, sys, tool, out, cacheRate, compactAt) {
@@ -196,6 +209,8 @@
       const cacheRate = +document.getElementById("cache").value / 100;
       const compactAt = +document.getElementById("compact").value;
       const subs = +document.getElementById("sub").value;
+      const retryRate = +document.getElementById("retry").value / 100;
+      const spikeFactor = +document.getElementById("spike").value;
       const runs = +document.getElementById("runs").value;
 
       document.getElementById("vTurns").textContent = turns;
@@ -205,6 +220,8 @@
       document.getElementById("vCache").textContent = Math.round(cacheRate * 100) + "%";
       document.getElementById("vCompact").textContent = compactAt ? (compactAt / 1000) + "k" : "Off";
       document.getElementById("vSub").textContent = subs;
+      document.getElementById("vRetry").textContent = Math.round(retryRate * 100) + "%";
+      document.getElementById("vSpike").textContent = spikeFactor.toFixed(1) + "x";
       document.getElementById("vRuns").textContent = runs;
 
       const main = simLoop(turns, sys, tool, out, cacheRate, compactAt);
@@ -220,8 +237,9 @@
       const totalTok = uIn + cIn + oTok;
       const rows = MODELS.map(m => {
         const cost = (uIn * m.in1m + cIn * m.cache1m + oTok * m.out1m) / 1e6;
+        const p95 = cost * (1 + retryRate * 1.8) * (1 + Math.max(0, spikeFactor - 1) * 0.25);
         const lat = (oTok / m.tps) + ((turns + (subs > 0 ? 4 : 0)) * 0.35);
-        return { ...m, cost, lat };
+        return { ...m, cost, p95, lat };
       }).sort((a, b) => a.cost - b.cost);
 
       const maxCost = rows[rows.length - 1].cost || 1;
@@ -236,6 +254,7 @@
           <td>${r.provider}</td>
           <td class="num">${r.lat.toFixed(1)}s</td>
           <td class="num">$${r.cost.toFixed(4)}</td>
+          <td class="num">$${r.p95.toFixed(4)}</td>
           <td class="num">$${(r.cost * runs).toFixed(2)}</td>
           <td class="num"><span class="bar-wrap"><span class="bar" style="width:${Math.max(4, Math.round((r.cost / maxCost) * 100))}%"></span></span></td>
         </tr>
